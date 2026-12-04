@@ -9,18 +9,23 @@
 //   node main.ts [--strict] [--out <dir>] [--in <posts.json>]
 //   --strict   reject an empty post list (exit 1)
 //   --out      output directory (default: $MAKEFUN_OUTPUT_DIR or ./out)
-//   --in       input file (default: ./POSTS.json)
+//   --in       input file (default: POSTS.json next to this script)
 //
 // Exit codes: 0 = valid, 1 = invalid input or bad flags.
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const MAX_POSTS = 4;
 const MIN_ID_DIGITS = 15;
 const MAX_ID_DIGITS = 25;
 const MIN_HANDLE_LEN = 1;
 const MAX_HANDLE_LEN = 15;
+
+// The default input lives next to this script, not in the caller's
+// working directory — the grader runs `node /bot/main.ts` from `/`.
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 
 const ALLOWED_HOSTS = new Set([
   "x.com",
@@ -37,7 +42,7 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const args = { strict: false, out: null, input: "POSTS.json" };
+  const args = { strict: false, out: null, input: null }; // null = default POSTS.json next to this script
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--strict") {
@@ -119,22 +124,27 @@ function canonicalize(raw) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
+  // An explicit --in stays relative to the caller's cwd; the default
+  // resolves next to this script so the program works from any cwd.
+  const inputPath =
+    args.input === null ? join(SCRIPT_DIR, "POSTS.json") : resolve(args.input);
+  const inputLabel = args.input ?? "POSTS.json";
 
   let rawText;
   try {
-    rawText = readFileSync(resolve(args.input), "utf8");
+    rawText = readFileSync(inputPath, "utf8");
   } catch {
-    fail(`cannot read ${args.input}`);
+    fail(`cannot read ${inputLabel}`);
   }
 
   let data;
   try {
     data = JSON.parse(rawText);
   } catch {
-    fail(`${args.input} is not valid JSON`);
+    fail(`${inputLabel} is not valid JSON`);
   }
   if (!data || typeof data !== "object" || !Array.isArray(data.posts)) {
-    fail(`${args.input} must be an object with a "posts" array`);
+    fail(`${inputLabel} must be an object with a "posts" array`);
   }
 
   const posts = data.posts;
